@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador BJT Multietapa (π-híbrido)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Estilos de laboratorio electrónico, scrollbars suaves y controles */
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background-color: #090d16;
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(14, 165, 233, 0.12), transparent 40%),
+        radial-gradient(circle at 85% 0%, rgba(16, 185, 129, 0.10), transparent 35%),
+        linear-gradient(to bottom, #090d16, #0b101b);
+      min-height: 100vh;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .grid-bg {
+      background-size: 24px 24px;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.6;
+    }
+    .toast-enter {
+      animation: toastIn 0.22s ease-out forwards;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Modal inicial / selector de circuito -->
+  <div id="circuitModal" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-3xl w-full p-5 sm:p-6 space-y-5 shadow-2xl border border-sky-500/25">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-sky-500/15 text-sky-300 border border-sky-500/30">π-HÍBRIDO</span>
+          <h2 class="text-lg sm:text-xl font-bold text-white">Seleccionar circuito BJT</h2>
+        </div>
+        <button id="btnCloseModal" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" id="modalCircuitOptions">
+        <button data-select-preset="bias-only" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-emerald-300">DC • 1 ETAPA</div>
+          <div class="text-sm font-bold text-white mt-0.5">Polarización (Punto Q)</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Divisor / Recta DC</div>
+        </button>
+        <button data-select-preset="ce-simple" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-sky-300">AC • 1 ETAPA</div>
+          <div class="text-sm font-bold text-white mt-0.5">Amplificador CE</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Alta Av • 180°</div>
+        </button>
+        <button data-select-preset="cc-simple" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-sky-300">AC • 1 ETAPA</div>
+          <div class="text-sm font-bold text-white mt-0.5">Amplificador CC</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Buffer • Zin alta</div>
+        </button>
+        <button data-select-preset="bc-simple" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-sky-300">AC • 1 ETAPA</div>
+          <div class="text-sm font-bold text-white mt-0.5">Amplificador BC</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Zin baja • 0°</div>
+        </button>
+        <button data-select-preset="ce-ce" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-amber-300">MULTIETAPA • 2</div>
+          <div class="text-sm font-bold text-white mt-0.5">CE → CE</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Alta ganancia • 0°</div>
+        </button>
+        <button data-select-preset="ce-cc" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-amber-300">MULTIETAPA • 2</div>
+          <div class="text-sm font-bold text-white mt-0.5">CE → CC</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Av + Carga baja</div>
+        </button>
+        <button data-select-preset="cc-ce" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-amber-300">MULTIETAPA • 2</div>
+          <div class="text-sm font-bold text-white mt-0.5">CC → CE</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Rs alta → Av</div>
+        </button>
+        <button data-select-preset="ce-bc" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-amber-300">MULTIETAPA • 2</div>
+          <div class="text-sm font-bold text-white mt-0.5">CE → BC</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Acoplamiento cascode</div>
+        </button>
+        <button data-select-preset="ce-ce-cc" class="modal-preset-btn text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-400/60 transition cursor-pointer">
+          <div class="text-xs font-mono text-amber-300">MULTIETAPA • 3</div>
+          <div class="text-sm font-bold text-white mt-0.5">CE → CE → CC</div>
+          <div class="text-[11px] font-mono text-slate-400 mt-1">Máxima Av + Buffer</div>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-mono text-slate-400">Personalizado:</span>
+          <button data-custom-stages="1" class="custom-stage-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-slate-800 hover:bg-slate-700 border border-slate-600 cursor-pointer">1 etapa</button>
+          <button data-custom-stages="2" class="custom-stage-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-slate-800 hover:bg-slate-700 border border-slate-600 cursor-pointer">2 etapas</button>
+          <button data-custom-stages="3" class="custom-stage-btn px-3 py-1.5 rounded-lg text-xs font-mono bg-slate-800 hover:bg-slate-700 border border-slate-600 cursor-pointer">3 etapas</button>
+        </div>
+        <span class="text-xs font-mono text-emerald-300">Va = 100 V por defecto</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor principal -->
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-4">
+
+    <!-- Encabezado compacto -->
+    <header class="glass-panel rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 shadow-xl">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="btnChangeCircuit" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-lg shadow-sky-900/40 transition cursor-pointer">
+          Cambiar circuito
+        </button>
+        <h1 id="activeCircuitTitle" class="text-lg sm:text-xl font-bold tracking-tight text-white">Simulador BJT</h1>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          Va = 100 V
+        </span>
+      </div>
+
+      <!-- Acciones globales -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnExportJson" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/60 transition cursor-pointer">JSON</button>
+        <label class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/60 transition cursor-pointer">
+          Importar
+          <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btnExportTxt" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 transition cursor-pointer">TXT</button>
+        <button id="btnCopyReport" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer">Copiar</button>
+      </div>
+    </header>
+
+    <!-- Controles globales compactos -->
+    <section class="glass-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-mono text-slate-400">Etapas:</span>
+          <div class="inline-flex rounded-xl bg-slate-900 p-1 border border-slate-700/80" id="stageCountSelector">
+            <button data-stages="1" class="stage-count-btn px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">1</button>
+            <button data-stages="2" class="stage-count-btn px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">2</button>
+            <button data-stages="3" class="stage-count-btn px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer">3</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnGlobalIdealCaps" type="button" class="px-3 py-1.5 rounded-xl text-xs font-mono bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 transition cursor-pointer">
+            Caps: Ideales (corto AC)
+          </button>
+          <button id="btnGlobalEarly" type="button" class="px-3 py-1.5 rounded-xl text-xs font-mono bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 transition cursor-pointer">
+            Early: Va = 100 V
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-800">
+        <label class="space-y-1">
+          <span class="text-[11px] font-mono text-slate-400">Rs (Ω)</span>
+          <input id="globalRs" type="number" step="any" min="0" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 px-3 py-1.5 text-sm font-mono outline-none" />
+        </label>
+        <label class="space-y-1">
+          <span class="text-[11px] font-mono text-slate-400">RL (Ω)</span>
+          <input id="globalRL" type="number" step="any" min="1" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 px-3 py-1.5 text-sm font-mono outline-none" />
+        </label>
+        <label class="space-y-1">
+          <span class="text-[11px] font-mono text-slate-400">Vin pico (mV)</span>
+          <input id="globalVin" type="number" step="any" min="0.1" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 px-3 py-1.5 text-sm font-mono outline-none" />
+        </label>
+        <label class="space-y-1">
+          <span class="text-[11px] font-mono text-slate-400">VT (mV)</span>
+          <input id="globalVT" type="number" step="any" min="1" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 px-3 py-1.5 text-sm font-mono outline-none" />
+        </label>
+        <label class="space-y-1">
+          <span class="text-[11px] font-mono text-slate-400">Va (V)</span>
+          <input id="globalVa" type="number" step="any" min="0" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 focus:border-sky-400 px-3 py-1.5 text-sm font-mono outline-none" />
+        </label>
+        <div class="flex flex-col justify-end">
+          <button id="btnApplyGlobalVa" type="button" class="w-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 px-3 py-1.5 text-xs font-medium text-sky-300 transition cursor-pointer">
+            Aplicar Va
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bloque destacado: Punto Q + Amplificación -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="glass-panel rounded-2xl p-4 space-y-3 border border-emerald-500/25">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase tracking-wider text-emerald-300 font-semibold">Punto Q (Etapa 1 / Referencia)</span>
+          <span id="qRegionBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono border"></span>
+        </div>
+        <div id="qHeroGrid" class="grid grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <div class="glass-panel rounded-2xl p-4 space-y-3 border border-sky-500/25">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono uppercase tracking-wider text-sky-300 font-semibold">Amplificación (π-híbrido)</span>
+          <span id="phaseBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono border"></span>
+        </div>
+        <div id="avHeroGrid" class="grid grid-cols-3 gap-2.5"></div>
+      </div>
+    </section>
+
+    <!-- Resumen Global -->
+    <section id="globalSummary" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></section>
+
+    <!-- Recta de Carga DC/AC + Osciloscopio -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="glass-panel rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white font-mono">Recta de carga DC / AC</h2>
+          <div class="flex items-center gap-3 text-[11px] font-mono">
+            <span class="text-slate-300">── DC</span>
+            <span class="text-amber-300">-- AC</span>
+            <span class="text-emerald-400">● Q</span>
+          </div>
+        </div>
+        <div class="rounded-xl bg-slate-950/85 border border-slate-800 grid-bg overflow-hidden">
+          <svg id="loadLineSvg" class="w-full h-[230px] block" viewBox="0 0 600 230" role="img" aria-label="Recta de carga DC y AC"></svg>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white font-mono">Osciloscopio (v<sub>in</sub> / v<sub>out</sub>)</h2>
+          <div class="flex items-center gap-3 text-[11px] font-mono">
+            <span class="text-sky-400">── in</span>
+            <span class="text-emerald-400">── out</span>
+          </div>
+        </div>
+        <div id="clippingAlert" class="hidden rounded-xl px-3 py-2 text-xs font-medium border"></div>
+        <div class="rounded-xl bg-slate-950/85 border border-slate-800 grid-bg overflow-hidden">
+          <svg id="scopeSvg" class="w-full h-[230px] block" viewBox="0 0 600 230" role="img" aria-label="Forma de onda entrada y salida"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Diagrama Esquemático / Bloques SVG -->
+    <section class="glass-panel rounded-2xl p-4 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-white font-mono">Esquema de etapas</h2>
+        <span id="capsModeBadge" class="text-xs font-mono text-emerald-300"></span>
+      </div>
+      <div class="rounded-xl bg-slate-950/80 border border-slate-800 grid-bg overflow-x-auto">
+        <svg id="schematicSvg" class="w-full min-w-[760px] h-[210px] block" viewBox="0 0 1200 210" role="img" aria-label="Diagrama esquemático de etapas BJT"></svg>
+      </div>
+    </section>
+
+    <!-- Configuración y Resultados por Etapa -->
+    <section class="space-y-3">
+      <div id="stagesContainer" class="grid grid-cols-1 xl:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- Vista previa de informe -->
+    <section class="glass-panel rounded-2xl p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-mono uppercase tracking-wider text-slate-400">Informe</h2>
+        <span class="text-[11px] font-mono text-slate-500">VBE = 0.7 V</span>
+      </div>
+      <pre id="reportPreview" class="rounded-xl bg-slate-950/90 border border-slate-800 p-3.5 text-xs font-mono text-slate-300 overflow-x-auto leading-relaxed"></pre>
+    </section>
+  </div>
+
+  <!-- Toast de notificación -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * Simulador BJT Multietapa (π-híbrido)
+     * Motor DC (Punto Q) + AC (π-híbrido con efecto Early) + Acoplamiento multietapa.
+     */
+    (() => {
+      const VBE_ON = 0.7;
+
+      function fmtEng(val, unit = '', digits = 2) {
+        if (!Number.isFinite(val)) return '∞ ' + unit;
+        const abs = Math.abs(val);
+        if (abs === 0) return `0.00 ${unit}`.trim();
+        const prefixes = [
+          { exp: 9, sym: 'G' },
+          { exp: 6, sym: 'M' },
+          { exp: 3, sym: 'k' },
+          { exp: 0, sym: '' },
+          { exp: -3, sym: 'm' },
+          { exp: -6, sym: 'μ' },
+          { exp: -9, sym: 'n' }
+        ];
+        for (const p of prefixes) {
+          const scaled = val / Math.pow(10, p.exp);
+          if (Math.abs(scaled) >= 1 || p.exp === -9) {
+            return `${scaled.toFixed(digits)} ${p.sym}${unit}`.trim();
+          }
+        }
+        return `${val.toFixed(digits)} ${unit}`.trim();
+      }
+
+      function parallel(a, b) {
+        const aOk = Number.isFinite(a) && a > 0;
+        const bOk = Number.isFinite(b) && b > 0;
+        if (!aOk && !bOk) return Infinity;
+        if (!aOk) return b;
+        if (!bOk) return a;
+        return (a * b) / (a + b);
+      }
+
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function makeDefaultStage(overrides = {}) {
+        return {
+          name: 'Etapa',
+          bias: 'divider',
+          topology: 'CE',
+          idealCaps: true,
+          ignoreEarly: false,
+          vcc: 12,
+          beta: 150,
+          va: 100,
+          vt: 26,
+          rc: 3300,
+          re: 1200,
+          re1: 330,
+          re2: 870,
+          rb1: 47000,
+          rb2: 12000,
+          rb: 220000,
+          rf: 150000,
+          ...overrides
+        };
+      }
+
+      const PRESETS = {
+        'bias-only': {
+          title: 'Polarización BJT (Punto Q)',
+          rs: 0, rl: 100000, vinMv: 0.1, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Polarización', bias: 'divider', topology: 'CE', idealCaps: true, rc: 3300, re: 1200, rb1: 47000, rb2: 12000 })
+          ]
+        },
+        'ce-simple': {
+          title: 'Amplificador CE (1 etapa)',
+          rs: 600, rl: 10000, vinMv: 10, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, rc: 3300, re: 1000, rb1: 47000, rb2: 12000 })
+          ]
+        },
+        'cc-simple': {
+          title: 'Amplificador CC (1 etapa)',
+          rs: 1000, rl: 330, vinMv: 20, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CC)', bias: 'divider', topology: 'CC', idealCaps: true, vcc: 12, beta: 180, rc: 1000, re: 1500, rb1: 82000, rb2: 39000 })
+          ]
+        },
+        'bc-simple': {
+          title: 'Amplificador BC (1 etapa)',
+          rs: 100, rl: 10000, vinMv: 10, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (BC)', bias: 'divider', topology: 'BC', idealCaps: true, vcc: 12, beta: 150, rc: 3900, re: 1200, rb1: 33000, rb2: 15000 })
+          ]
+        },
+        'ce-ce': {
+          title: 'Amplificador CE → CE',
+          rs: 600, rl: 10000, vinMv: 2, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, rc: 3900, re: 1000, rb1: 56000, rb2: 12000 }),
+            makeDefaultStage({ name: 'Etapa 2 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, rc: 2700, re: 820, rb1: 47000, rb2: 11000 })
+          ]
+        },
+        'ce-cc': {
+          title: 'Amplificador CE → CC',
+          rs: 600, rl: 100, vinMv: 10, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, vcc: 15, beta: 160, rc: 4700, re: 1200, rb1: 68000, rb2: 15000 }),
+            makeDefaultStage({ name: 'Etapa 2 (CC)', bias: 'divider', topology: 'CC', idealCaps: true, vcc: 15, beta: 180, rc: 1000, re: 1500, rb1: 82000, rb2: 39000 })
+          ]
+        },
+        'cc-ce': {
+          title: 'Amplificador CC → CE',
+          rs: 5000, rl: 4700, vinMv: 15, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CC)', bias: 'divider', topology: 'CC', idealCaps: true, vcc: 12, beta: 200, rc: 1000, re: 2200, rb1: 100000, rb2: 47000 }),
+            makeDefaultStage({ name: 'Etapa 2 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, vcc: 12, beta: 150, rc: 3300, re: 1000, rb1: 47000, rb2: 12000 })
+          ]
+        },
+        'ce-bc': {
+          title: 'Amplificador CE → BC',
+          rs: 600, rl: 10000, vinMv: 5, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, vcc: 12, beta: 150, rc: 3300, re: 1000, rb1: 47000, rb2: 12000 }),
+            makeDefaultStage({ name: 'Etapa 2 (BC)', bias: 'divider', topology: 'BC', idealCaps: true, vcc: 12, beta: 150, rc: 3900, re: 1200, rb1: 33000, rb2: 15000 })
+          ]
+        },
+        'ce-ce-cc': {
+          title: 'Amplificador CE → CE → CC',
+          rs: 600, rl: 150, vinMv: 1, vtMv: 26, va: 100,
+          stages: [
+            makeDefaultStage({ name: 'Etapa 1 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, vcc: 15, beta: 150, rc: 4700, re: 1200, rb1: 68000, rb2: 15000 }),
+            makeDefaultStage({ name: 'Etapa 2 (CE)', bias: 'divider', topology: 'CE', idealCaps: true, vcc: 15, beta: 150, rc: 3300, re: 1000, rb1: 56000, rb2: 12000 }),
+            makeDefaultStage({ name: 'Etapa 3 (CC)', bias: 'divider', topology: 'CC', idealCaps: true, vcc: 15, beta: 180, rc: 1000, re: 1200, rb1: 82000, rb2: 39000 })
+          ]
+        }
+      };
+
+      let state = {
+        title: PRESETS['ce-cc'].title,
+        rs: PRESETS['ce-cc'].rs,
+        rl: PRESETS['ce-cc'].rl,
+        vinMv: PRESETS['ce-cc'].vinMv,
+        vtMv: PRESETS['ce-cc'].vtMv,
+        va: PRESETS['ce-cc'].va,
+        stages: JSON.parse(JSON.stringify(PRESETS['ce-cc'].stages))
+      };
+      let activePreset = 'ce-cc';
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const colors = {
+          info: 'bg-slate-800 border-sky-500/50 text-sky-200',
+          success: 'bg-slate-800 border-emerald-500/50 text-emerald-200',
+          warn: 'bg-slate-800 border-amber-500/50 text-amber-200'
+        };
+        el.className = `toast-enter px-4 py-2.5 rounded-xl border text-xs font-medium shadow-2xl ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 2400);
+      }
+
+      function solveDC(st) {
+        const vcc = Math.max(0.1, Number(st.vcc) || 12);
+        const beta = Math.max(1, Number(st.beta) || 100);
+        const rc = Math.max(0, Number(st.rc) || 0);
+        const reTotal = st.idealCaps
+          ? Math.max(0, Number(st.re) || 0)
+          : Math.max(0, (Number(st.re1) || 0) + (Number(st.re2) || 0));
+
+        let ib = 0;
+        let ic = 0;
+        let vce = 0;
+        let rbEquiv = 1e9;
+        let region = 'ACTIVA';
+        let warning = '';
+
+        if (st.bias === 'divider') {
+          const rb1 = Math.max(1, Number(st.rb1) || 1);
+          const rb2 = Math.max(1, Number(st.rb2) || 1);
+          rbEquiv = parallel(rb1, rb2);
+          const vth = vcc * (rb2 / (rb1 + rb2));
+          const denom = rbEquiv + (beta + 1) * reTotal;
+          ib = Math.max(0, (vth - VBE_ON) / denom);
+          ic = beta * ib;
+          vce = vcc - ic * rc - (beta + 1) * ib * reTotal;
+        } else if (st.bias === 'fixed_re') {
+          const rb = Math.max(1, Number(st.rb) || 1);
+          rbEquiv = rb;
+          const denom = rb + (beta + 1) * reTotal;
+          ib = Math.max(0, (vcc - VBE_ON) / denom);
+          ic = beta * ib;
+          vce = vcc - ic * rc - (beta + 1) * ib * reTotal;
+        } else {
+          const rf = Math.max(1, Number(st.rf) || 1);
+          rbEquiv = rf;
+          const denom = rf + beta * (rc + reTotal);
+          ib = Math.max(0, (vcc - VBE_ON) / denom);
+          ic = beta * ib;
+          vce = vcc - (ic + ib) * rc - (beta + 1) * ib * reTotal;
+        }
+
+        const rDc = rc + reTotal;
+        const icSat = rDc > 0 ? vcc / rDc : Infinity;
+        if (ib <= 1e-9 || vce >= vcc - 0.05) {
+          region = 'CORTE';
+          warning = 'Corte: revisar polarización.';
+          ic = Math.max(ic, 1e-6);
+          vce = Math.min(vcc, Math.max(0.2, vce));
+        } else if (vce <= 0.25) {
+          region = 'SATURACIÓN';
+          warning = 'Saturación: VCE ≤ 0.25 V.';
+          vce = Math.max(0.15, vce);
+        } else if (vce < 1.2) {
+          region = 'BORDE SAT.';
+          warning = 'Margen VCE reducido.';
+        }
+
+        const ie = ic * (1 + 1 / beta);
+        return { ib, ic, ie, vce, vcc, rc, reTotal, rDc, rbEquiv, icSat, region, warning };
+      }
+
+      function simulateCircuit() {
+        const rs = Math.max(0, Number(state.rs) || 0);
+        const rl = Math.max(1, Number(state.rl) || 1000);
+        const vinMv = Math.max(0.01, Number(state.vinMv) || 10);
+        const vtGlobal = Math.max(1, Number(state.vtMv) || 26);
+
+        const n = state.stages.length;
+        const dcList = state.stages.map(solveDC);
+
+        const piList = state.stages.map((st, idx) => {
+          const dc = dcList[idx];
+          const vt = (Number(st.vt) || vtGlobal) / 1000;
+          const beta = Math.max(1, Number(st.beta) || 100);
+          const va = Number(st.va) || 0;
+          const gm = dc.ic / vt;
+          const rpi = beta / gm;
+          const ro = (!st.ignoreEarly && va > 0) ? (va / dc.ic) : Infinity;
+          return { gm, rpi, ro, beta, va };
+        });
+
+        const stageAC = new Array(n);
+        const zinEff = new Array(n);
+
+        for (let i = n - 1; i >= 0; i--) {
+          const st = state.stages[i];
+          const dc = dcList[i];
+          const pi = piList[i];
+          const nextLoad = (i === n - 1) ? rl : zinEff[i + 1];
+
+          const reDeg = st.idealCaps ? 0 : Math.max(0, Number(st.re1) || 0);
+          const rbAc = st.bias === 'collector_feedback' ? parallel(dc.rbEquiv, dc.rc) : dc.rbEquiv;
+
+          let zinStage = 1000;
+          let rLoadAtNode = nextLoad;
+
+          if (st.topology === 'CE') {
+            rLoadAtNode = parallel(dc.rc, nextLoad);
+            const rpiDeg = pi.rpi * (1 + pi.gm * reDeg);
+            zinStage = parallel(rbAc, rpiDeg);
+          } else if (st.topology === 'CC') {
+            const reLoad = parallel(dc.reTotal, nextLoad);
+            rLoadAtNode = reLoad;
+            const rBaseRef = pi.rpi + (pi.beta + 1) * parallel(reLoad, pi.ro);
+            zinStage = parallel(rbAc, rBaseRef);
+          } else if (st.topology === 'BC') {
+            rLoadAtNode = parallel(dc.rc, nextLoad);
+            const reBias = st.idealCaps ? Infinity : dc.reTotal;
+            zinStage = parallel(1 / pi.gm, reBias);
+          }
+
+          zinEff[i] = zinStage;
+          stageAC[i] = { nextLoad, rLoadAtNode, zinStage };
+        }
+
+        let avProduct = 1;
+        let aiProduct = 1;
+
+        for (let i = 0; i < n; i++) {
+          const st = state.stages[i];
+          const dc = dcList[i];
+          const pi = piList[i];
+          const ac = stageAC[i];
+          const reDeg = st.idealCaps ? 0 : Math.max(0, Number(st.re1) || 0);
+
+          let av = 1;
+          let zout = 1000;
+
+          if (st.topology === 'CE') {
+            const rce = parallel(pi.ro, dc.rc);
+            const rleff = parallel(rce, ac.nextLoad);
+            av = reDeg > 0 ? -(pi.gm * rleff) / (1 + pi.gm * reDeg) : -pi.gm * rleff;
+            zout = rce;
+          } else if (st.topology === 'CC') {
+            const reLoad = parallel(dc.reTotal, ac.nextLoad);
+            const reEff = parallel(reLoad, pi.ro);
+            av = (pi.gm * reEff) / (1 + pi.gm * reEff);
+            const prevZ = (i === 0) ? rs : stageAC[i - 1].zout;
+            const rthBase = parallel(dc.rbEquiv, prevZ);
+            const zoutEmitter = (rthBase + pi.rpi) / (pi.beta + 1);
+            zout = parallel(zoutEmitter, parallel(dc.reTotal, pi.ro));
+          } else if (st.topology === 'BC') {
+            const rce = parallel(pi.ro, dc.rc);
+            const rleff = parallel(rce, ac.nextLoad);
+            const alpha = pi.beta / (pi.beta + 1);
+            av = alpha * (rleff / (1 / pi.gm));
+            zout = rce;
+          }
+
+          const zinNext = (i < n - 1) ? ac.zinStage : rl;
+          const currentSplit = (i < n - 1) ? (dc.rc / (dc.rc + zinNext)) : (dc.rc / (dc.rc + rl));
+          const ai = st.topology === 'CC' ? (pi.beta + 1) * (dc.reTotal / (dc.reTotal + rl)) : pi.beta * currentSplit;
+
+          ac.av = av;
+          ac.zout = zout;
+          ac.ai = ai;
+
+          avProduct *= av;
+          aiProduct *= ai;
+        }
+
+        const zinTotal = zinEff[0];
+        const zoutTotal = stageAC[n - 1].zout;
+        const inputAtten = zinTotal / (rs + zinTotal);
+        const avTotalVs = inputAtten * avProduct;
+        const avTotalVin = avProduct;
+        const aiTotal = inputAtten * aiProduct;
+        const phaseDeg = avTotalVs < 0 ? 180 : 0;
+
+        return {
+          rs, rl, vinMv,
+          dcList, piList, stageAC,
+          zinTotal, zoutTotal, inputAtten,
+          avProduct, avTotalVs, avTotalVin, aiTotal, phaseDeg
+        };
+      }
+
+      function renderHeroAndSummary(sim) {
+        const dc0 = sim.dcList[0];
+        const gainDb = 20 * Math.log10(Math.max(1e-6, Math.abs(sim.avTotalVs)));
+
+        const qBadge = document.getElementById('qRegionBadge');
+        qBadge.textContent = dc0.region;
+        qBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-mono border ' + (
+          dc0.region === 'ACTIVA'
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+        );
+
+        document.getElementById('qHeroGrid').innerHTML = `
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+            <div class="text-[10px] font-mono text-slate-400">ICQ</div>
+            <div class="text-lg font-bold font-mono text-emerald-300">${(dc0.ic * 1000).toFixed(2)} mA</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+            <div class="text-[10px] font-mono text-slate-400">VCEQ</div>
+            <div class="text-lg font-bold font-mono text-white">${dc0.vce.toFixed(2)} V</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+            <div class="text-[10px] font-mono text-slate-400">IBQ</div>
+            <div class="text-lg font-bold font-mono text-slate-200">${(dc0.ib * 1e6).toFixed(1)} μA</div>
+          </div>
+        `;
+
+        document.getElementById('avHeroGrid').innerHTML = `
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+            <div class="text-[10px] font-mono text-slate-400">Av total</div>
+            <div class="text-lg font-bold font-mono text-sky-300">${sim.avTotalVs.toFixed(2)} V/V</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+            <div class="text-[10px] font-mono text-slate-400">Ganancia</div>
+            <div class="text-lg font-bold font-mono text-white">${gainDb.toFixed(1)} dB</div>
+          </div>
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3">
+            <div class="text-[10px] font-mono text-slate-400">Etapas</div>
+            <div class="text-lg font-bold font-mono text-amber-300">${sim.stageAC.map(a => a.av.toFixed(1)).join(' × ')}</div>
+          </div>
+        `;
+
+        const phaseBadge = document.getElementById('phaseBadge');
+        if (sim.phaseDeg === 180) {
+          phaseBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-mono bg-amber-500/15 text-amber-300 border border-amber-500/40';
+          phaseBadge.textContent = '180°';
+        } else {
+          phaseBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+          phaseBadge.textContent = '0°';
+        }
+
+        const cards = [
+          { label: 'Zin total', value: fmtEng(sim.zinTotal, 'Ω'), sub: `Aten ${(sim.inputAtten * 100).toFixed(1)}%` },
+          { label: 'Zout total', value: fmtEng(sim.zoutTotal, 'Ω'), sub: `RL ${fmtEng(sim.rl, 'Ω', 0)}` },
+          { label: 'Ai aprox.', value: `${sim.aiTotal.toFixed(1)} A/A`, sub: `${state.stages.length} etapa(s)` },
+          { label: 'gm (E1)', value: `${(sim.piList[0].gm * 1000).toFixed(1)} mS`, sub: `rπ ${fmtEng(sim.piList[0].rpi, 'Ω', 1)}` },
+          { label: 'ro (E1)', value: fmtEng(sim.piList[0].ro, 'Ω', 1), sub: state.stages[0].ignoreEarly ? 'Va = ∞' : `Va ${state.stages[0].va} V` },
+          { label: 'Vout pk', value: fmtEng((sim.vinMv / 1000) * Math.abs(sim.avTotalVs), 'V'), sub: `Vin ${sim.vinMv} mV` }
+        ];
+
+        document.getElementById('globalSummary').innerHTML = cards.map(c => `
+          <div class="glass-panel rounded-2xl p-3">
+            <div class="text-[10px] font-mono uppercase text-slate-400">${c.label}</div>
+            <div class="text-base font-bold font-mono text-white mt-0.5">${c.value}</div>
+            <div class="text-[11px] font-mono text-slate-400">${c.sub}</div>
+          </div>
+        `).join('');
+
+        const allIdeal = state.stages.every(s => s.idealCaps);
+        const someIdeal = state.stages.some(s => s.idealCaps);
+        document.getElementById('capsModeBadge').textContent = allIdeal
+          ? 'Capacitores: Ideales (corto AC)'
+          : someIdeal ? 'Capacitores: Mixto' : 'Capacitores: Degeneración RE1';
+      }
+
+      function renderLoadLine(sim) {
+        const svg = document.getElementById('loadLineSvg');
+        const dc = sim.dcList[0];
+        const ac = sim.stageAC[0];
+        const w = 600, h = 230;
+        const padL = 56, padR = 20, padT = 18, padB = 34;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const maxV = Math.max(dc.vcc * 1.1, 1);
+        const icSatMa = Math.max(dc.icSat * 1000, dc.ic * 1000 * 1.25, 1);
+        const maxI = icSatMa * 1.12;
+
+        const xOf = v => padL + (clamp(v, 0, maxV) / maxV) * plotW;
+        const yOf = iMa => padT + plotH - (clamp(iMa, 0, maxI) / maxI) * plotH;
+
+        const rDc = Math.max(1, dc.rDc);
+        const vSatDc = 0;
+        const iSatDcMa = (dc.vcc / rDc) * 1000;
+
+        // Recta AC cargada pasando por (VCEQ, ICQ) con pendiente -1/rAC
+        const rAc = Math.max(1, parallel(dc.rc, ac.nextLoad));
+        const vIntAc = dc.vce + dc.ic * rAc;
+        const iIntAcMa = (dc.ic + dc.vce / rAc) * 1000;
+
+        const x1Dc = xOf(vSatDc), y1Dc = yOf(iSatDcMa);
+        const x2Dc = xOf(dc.vcc), y2Dc = yOf(0);
+
+        const xAcStart = xOf(Math.max(0, vIntAc - iIntAcMa / 1000 * rAc));
+        const yAcStart = yOf(iIntAcMa);
+        const xAcEnd = xOf(Math.min(maxV, vIntAc));
+        const yAcEnd = yOf(0);
+
+        const xQ = xOf(dc.vce);
+        const yQ = yOf(dc.ic * 1000);
+
+        svg.innerHTML = `
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#475569" stroke-width="1.5" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="#475569" stroke-width="1.5" />
+          <line x1="${x1Dc.toFixed(1)}" y1="${y1Dc.toFixed(1)}" x2="${x2Dc.toFixed(1)}" y2="${y2Dc.toFixed(1)}" stroke="#cbd5e1" stroke-width="2" />
+          <line x1="${xAcStart.toFixed(1)}" y1="${yAcStart.toFixed(1)}" x2="${xAcEnd.toFixed(1)}" y2="${yAcEnd.toFixed(1)}" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="6 4" />
+          <line x1="${xQ.toFixed(1)}" y1="${yQ.toFixed(1)}" x2="${xQ.toFixed(1)}" y2="${padT + plotH}" stroke="#10b981" stroke-width="1" stroke-dasharray="3 3" opacity="0.6" />
+          <line x1="${padL}" y1="${yQ.toFixed(1)}" x2="${xQ.toFixed(1)}" y2="${yQ.toFixed(1)}" stroke="#10b981" stroke-width="1" stroke-dasharray="3 3" opacity="0.6" />
+          <circle cx="${xQ.toFixed(1)}" cy="${yQ.toFixed(1)}" r="5.5" fill="#10b981" stroke="#090d16" stroke-width="2" />
+          <text x="${padL - 8}" y="${padT + 10}" text-anchor="end" fill="#94a3b8" font-size="10" font-family="monospace">${icSatMa.toFixed(1)}mA</text>
+          <text x="${padL + plotW}" y="${padT + plotH + 20}" text-anchor="end" fill="#94a3b8" font-size="10" font-family="monospace">VCE (Vcc=${dc.vcc}V)</text>
+          <text x="${xQ + 8}" y="${Math.max(padT + 14, yQ - 8)}" fill="#6ee7b7" font-size="10" font-family="monospace">Q(${dc.vce.toFixed(1)}V, ${(dc.ic * 1000).toFixed(1)}mA)</text>
+        `;
+      }
+
+      function renderScope(sim) {
+        const svg = document.getElementById('scopeSvg');
+        const alertEl = document.getElementById('clippingAlert');
+        const w = 600, h = 230, midY = h / 2;
+
+        const vinPeakV = sim.vinMv / 1000;
+        const voutIdealPeakV = vinPeakV * Math.abs(sim.avTotalVs);
+        const lastDc = sim.dcList[sim.dcList.length - 1];
+        const maxSwingV = Math.max(0.2, Math.min(lastDc.vce * 0.85, (lastDc.vcc - lastDc.vce) * 0.85));
+        const clipped = voutIdealPeakV > maxSwingV || lastDc.region !== 'ACTIVA';
+
+        if (voutIdealPeakV > maxSwingV) {
+          alertEl.className = 'rounded-xl px-3 py-2 text-xs font-medium border bg-amber-500/15 border-amber-500/40 text-amber-200';
+          alertEl.textContent = `Recorte: |v_out| (${fmtEng(voutIdealPeakV, 'V')}) > margen (${fmtEng(maxSwingV, 'V')}).`;
+        } else {
+          alertEl.className = 'hidden';
+        }
+
+        const scaleV = Math.max(voutIdealPeakV * 1.25, vinPeakV * 2, 0.05);
+        const yAmp = h * 0.4;
+        const signOut = sim.avTotalVs < 0 ? -1 : 1;
+
+        let pathIn = '', pathOut = '';
+        const samples = 200;
+        for (let i = 0; i <= samples; i++) {
+          const t = i / samples;
+          const x = (t * w).toFixed(1);
+          const s = Math.sin(t * Math.PI * 4);
+          const vInSample = vinPeakV * s;
+          let vOutSample = signOut * voutIdealPeakV * s;
+          if (clipped && voutIdealPeakV > maxSwingV) {
+            vOutSample = clamp(vOutSample, -maxSwingV, maxSwingV);
+          }
+          const yIn = (midY - (vInSample / scaleV) * yAmp).toFixed(1);
+          const yOut = (midY - (vOutSample / scaleV) * yAmp).toFixed(1);
+          pathIn += (i === 0 ? `M ${x} ${yIn}` : ` L ${x} ${yIn}`);
+          pathOut += (i === 0 ? `M ${x} ${yOut}` : ` L ${x} ${yOut}`);
+        }
+
+        svg.innerHTML = `
+          <line x1="0" y1="${midY}" x2="${w}" y2="${midY}" stroke="#334155" stroke-width="1.2" stroke-dasharray="5 4" />
+          <path d="${pathIn}" fill="none" stroke="#38bdf8" stroke-width="2" />
+          <path d="${pathOut}" fill="none" stroke="#34d399" stroke-width="2.5" />
+          <text x="10" y="18" fill="#94a3b8" font-size="10" font-family="monospace">±${fmtEng(scaleV, 'V')}</text>
+        `;
+      }
+
+      function renderSchematic(sim) {
+        const svg = document.getElementById('schematicSvg');
+        const n = state.stages.length;
+        const totalW = 1200, marginX = 36, sourceW = 110, loadW = 110, gapW = 54;
+        const stageW = Math.max(190, (totalW - marginX * 2 - sourceW - loadW - gapW * (n + 1)) / n);
+        const yMid = 105;
+
+        let html = `
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+          </defs>
+          <rect x="${marginX}" y="58" width="${sourceW}" height="94" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+          <text x="${marginX + sourceW / 2}" y="88" text-anchor="middle" fill="#7dd3fc" font-size="12" font-family="monospace" font-weight="bold">Vs / Rs</text>
+          <text x="${marginX + sourceW / 2}" y="110" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="monospace">${sim.vinMv} mVpk</text>
+          <text x="${marginX + sourceW / 2}" y="130" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">${fmtEng(sim.rs, 'Ω', 1)}</text>
+        `;
+
+        let x = marginX + sourceW;
+        for (let i = 0; i < n; i++) {
+          const st = state.stages[i];
+          const ac = sim.stageAC[i];
+          const dc = sim.dcList[i];
+          const capLabel = st.idealCaps ? 'C (CORTO)' : 'C / RE1';
+          const capColor = st.idealCaps ? '#34d399' : '#fbbf24';
+
+          html += `
+            <line x1="${x}" y1="${yMid}" x2="${x + gapW}" y2="${yMid}" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)" />
+            <rect x="${x + 5}" y="${yMid - 30}" width="${gapW - 10}" height="18" rx="5" fill="#0b1220" stroke="${capColor}" stroke-width="1" />
+            <text x="${x + gapW / 2}" y="${yMid - 18}" text-anchor="middle" fill="${capColor}" font-size="8.5" font-family="monospace">${capLabel}</text>
+          `;
+          x += gapW;
+
+          const borderCol = dc.region === 'ACTIVA' ? '#38bdf8' : '#f59e0b';
+          html += `
+            <rect x="${x}" y="30" width="${stageW}" height="150" rx="14" fill="#0f172a" stroke="${borderCol}" stroke-width="1.8" />
+            <text x="${x + stageW / 2}" y="54" text-anchor="middle" fill="#ffffff" font-size="13" font-family="sans-serif" font-weight="bold">E${i + 1}: ${st.topology}</text>
+            <text x="${x + stageW / 2}" y="72" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">${biasLabel(st.bias)} • ${dc.region}</text>
+            <text x="${x + 16}" y="102" fill="#cbd5e1" font-size="10.5" font-family="monospace">Zin: ${fmtEng(ac.zinStage, 'Ω', 1)} | Zout: ${fmtEng(ac.zout, 'Ω', 1)}</text>
+            <text x="${x + 16}" y="124" fill="#38bdf8" font-size="10.5" font-family="monospace">Av: ${ac.av.toFixed(2)} V/V</text>
+            <text x="${x + 16}" y="146" fill="#94a3b8" font-size="10" font-family="monospace">Q: ${(dc.ic * 1000).toFixed(2)}mA / ${dc.vce.toFixed(2)}V</text>
+            <text x="${x + 16}" y="166" fill="#34d399" font-size="9.5" font-family="monospace">ro: ${fmtEng(sim.piList[i].ro, 'Ω', 1)}</text>
+          `;
+          x += stageW;
+        }
+
+        html += `
+          <line x1="${x}" y1="${yMid}" x2="${x + gapW}" y2="${yMid}" stroke="#34d399" stroke-width="2" marker-end="url(#arrow)" />
+          <rect x="${x + gapW}" y="58" width="${loadW}" height="94" rx="12" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
+          <text x="${x + gapW + loadW / 2}" y="88" text-anchor="middle" fill="#6ee7b7" font-size="12" font-family="monospace" font-weight="bold">RL</text>
+          <text x="${x + gapW + loadW / 2}" y="110" text-anchor="middle" fill="#e2e8f0" font-size="11" font-family="monospace">${fmtEng(sim.rl, 'Ω', 1)}</text>
+          <text x="${x + gapW + loadW / 2}" y="130" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">AvT: ${sim.avTotalVs.toFixed(1)}</text>
+        `;
+        svg.innerHTML = html;
+      }
+
+      function biasLabel(bias) {
+        if (bias === 'divider') return 'Divisor';
+        if (bias === 'fixed_re') return 'Fija + RE';
+        return 'Realim. C';
+      }
+
+      function renderStages(sim) {
+        const container = document.getElementById('stagesContainer');
+        if (container.children.length !== state.stages.length) {
+          container.innerHTML = state.stages.map((st, i) => buildStageCardHTML(st, i)).join('');
+          bindStageEvents();
+        }
+
+        state.stages.forEach((st, i) => {
+          const dc = sim.dcList[i];
+          const pi = sim.piList[i];
+          const ac = sim.stageAC[i];
+
+          document.getElementById(`div-fields-${i}`).classList.toggle('hidden', st.bias !== 'divider');
+          document.getElementById(`fixed-fields-${i}`).classList.toggle('hidden', st.bias !== 'fixed_re');
+          document.getElementById(`rf-fields-${i}`).classList.toggle('hidden', st.bias !== 'collector_feedback');
+          document.getElementById(`ideal-re-${i}`).classList.toggle('hidden', !st.idealCaps);
+          document.getElementById(`deg-re-${i}`).classList.toggle('hidden', st.idealCaps);
+
+          const badge = document.getElementById(`stage-region-${i}`);
+          badge.textContent = dc.region;
+          badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-mono border ' + (
+            dc.region === 'ACTIVA'
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+              : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+          );
+
+          const warnEl = document.getElementById(`stage-warn-${i}`);
+          if (dc.warning) {
+            warnEl.textContent = dc.warning;
+            warnEl.classList.remove('hidden');
+          } else {
+            warnEl.classList.add('hidden');
+          }
+
+          document.getElementById(`stage-metrics-${i}`).innerHTML = `
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+              <div class="text-[10px] font-mono text-slate-400">ICQ / VCEQ</div>
+              <div class="text-xs font-mono font-semibold text-white mt-0.5">${(dc.ic * 1000).toFixed(2)} mA / ${dc.vce.toFixed(2)} V</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+              <div class="text-[10px] font-mono text-slate-400">gm / rπ</div>
+              <div class="text-xs font-mono font-semibold text-sky-300 mt-0.5">${(pi.gm * 1000).toFixed(1)} mS / ${fmtEng(pi.rpi, 'Ω', 1)}</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+              <div class="text-[10px] font-mono text-slate-400">ro</div>
+              <div class="text-xs font-mono font-semibold text-emerald-300 mt-0.5">${fmtEng(pi.ro, 'Ω', 1)}</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+              <div class="text-[10px] font-mono text-slate-400">Zin / Zout</div>
+              <div class="text-xs font-mono font-semibold text-white mt-0.5">${fmtEng(ac.zinStage, 'Ω', 1)} / ${fmtEng(ac.zout, 'Ω', 1)}</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+              <div class="text-[10px] font-mono text-slate-400">Av</div>
+              <div class="text-xs font-mono font-semibold text-amber-300 mt-0.5">${ac.av.toFixed(2)} V/V</div>
+            </div>
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+              <div class="text-[10px] font-mono text-slate-400">RL ef.</div>
+              <div class="text-xs font-mono font-semibold text-slate-200 mt-0.5">${fmtEng(ac.rLoadAtNode, 'Ω', 1)}</div>
+            </div>
+          `;
+        });
+      }
+
+      function buildStageCardHTML(st, i) {
+        return `
+          <article class="glass-panel rounded-2xl p-4 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 font-mono text-xs font-bold flex items-center justify-center">E${i + 1}</span>
+                <input data-idx="${i}" data-field="name" type="text" value="${escapeAttr(st.name)}" class="bg-transparent font-semibold text-white text-sm border-b border-transparent focus:border-sky-400 outline-none px-1" />
+              </div>
+              <span id="stage-region-${i}" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono border"></span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">Polarización</span>
+                <select data-idx="${i}" data-field="bias" class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 px-3 py-2 text-xs outline-none">
+                  <option value="divider" ${st.bias === 'divider' ? 'selected' : ''}>Divisor de tensión</option>
+                  <option value="fixed_re" ${st.bias === 'fixed_re' ? 'selected' : ''}>Fija + RE</option>
+                  <option value="collector_feedback" ${st.bias === 'collector_feedback' ? 'selected' : ''}>Realimentación C</option>
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">Topología</span>
+                <select data-idx="${i}" data-field="topology" class="w-full rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-400 px-3 py-2 text-xs outline-none">
+                  <option value="CE" ${st.topology === 'CE' ? 'selected' : ''}>Emisor Común (CE)</option>
+                  <option value="CC" ${st.topology === 'CC' ? 'selected' : ''}>Colector Común (CC)</option>
+                  <option value="BC" ${st.topology === 'BC' ? 'selected' : ''}>Base Común (BC)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs cursor-pointer">
+                <input data-idx="${i}" data-field="idealCaps" type="checkbox" ${st.idealCaps ? 'checked' : ''} class="accent-emerald-400" />
+                <span>Caps ideales</span>
+              </label>
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs cursor-pointer">
+                <input data-idx="${i}" data-field="ignoreEarly" type="checkbox" ${st.ignoreEarly ? 'checked' : ''} class="accent-sky-400" />
+                <span>Va = ∞</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">VCC (V)</span>
+                <input data-idx="${i}" data-field="vcc" type="number" step="any" value="${st.vcc}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">β</span>
+                <input data-idx="${i}" data-field="beta" type="number" step="any" value="${st.beta}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">Va (V)</span>
+                <input data-idx="${i}" data-field="va" type="number" step="any" value="${st.va}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">RC (Ω)</span>
+                <input data-idx="${i}" data-field="rc" type="number" step="any" value="${st.rc}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+            </div>
+
+            <div id="div-fields-${i}" class="grid grid-cols-2 gap-2">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">RB1 (Ω)</span>
+                <input data-idx="${i}" data-field="rb1" type="number" step="any" value="${st.rb1}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">RB2 (Ω)</span>
+                <input data-idx="${i}" data-field="rb2" type="number" step="any" value="${st.rb2}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+            </div>
+
+            <div id="fixed-fields-${i}" class="grid grid-cols-2 gap-2 hidden">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">RB (Ω)</span>
+                <input data-idx="${i}" data-field="rb" type="number" step="any" value="${st.rb}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+            </div>
+
+            <div id="rf-fields-${i}" class="grid grid-cols-2 gap-2 hidden">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">RF (Ω)</span>
+                <input data-idx="${i}" data-field="rf" type="number" step="any" value="${st.rf}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+            </div>
+
+            <div id="ideal-re-${i}" class="grid grid-cols-2 gap-2">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-slate-400">RE (Ω)</span>
+                <input data-idx="${i}" data-field="re" type="number" step="any" value="${st.re}" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-sky-400" />
+              </label>
+            </div>
+
+            <div id="deg-re-${i}" class="grid grid-cols-2 gap-2 hidden">
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-amber-300">RE1 sin bypass (Ω)</span>
+                <input data-idx="${i}" data-field="re1" type="number" step="any" value="${st.re1}" class="w-full rounded-xl bg-slate-900 border border-amber-500/50 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-amber-400" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-[11px] font-mono text-emerald-300">RE2 bypass (Ω)</span>
+                <input data-idx="${i}" data-field="re2" type="number" step="any" value="${st.re2}" class="w-full rounded-xl bg-slate-900 border border-emerald-500/50 px-2.5 py-1.5 text-xs font-mono outline-none focus:border-emerald-400" />
+              </label>
+            </div>
+
+            <div id="stage-warn-${i}" class="hidden rounded-xl px-3 py-1.5 text-xs bg-amber-500/15 border border-amber-500/40 text-amber-200"></div>
+            <div id="stage-metrics-${i}" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+          </article>
+        `;
+      }
+
+      function escapeAttr(str) {
+        return String(str).replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      }
+
+      function buildReportText(sim) {
+        const lines = [
+          `${state.title} | Etapas: ${state.stages.length} | Rs=${sim.rs}Ω | RL=${sim.rl}Ω`,
+          `Av=${sim.avTotalVs.toFixed(2)} V/V (${(20 * Math.log10(Math.max(1e-6, Math.abs(sim.avTotalVs)))).toFixed(1)} dB) | Fase=${sim.phaseDeg}° | Zin=${fmtEng(sim.zinTotal, 'Ω')} | Zout=${fmtEng(sim.zoutTotal, 'Ω')}`
+        ];
+        state.stages.forEach((st, i) => {
+          const dc = sim.dcList[i];
+          const pi = sim.piList[i];
+          const ac = sim.stageAC[i];
+          lines.push(
+            `E${i + 1} (${st.topology}/${biasLabel(st.bias)}): Q=${(dc.ic * 1000).toFixed(2)}mA, ${dc.vce.toFixed(2)}V [${dc.region}] | gm=${(pi.gm * 1000).toFixed(1)}mS, rπ=${fmtEng(pi.rpi, 'Ω', 1)}, ro=${fmtEng(pi.ro, 'Ω', 1)} | Av=${ac.av.toFixed(2)}`
+          );
+        });
+        return lines.join('\n');
+      }
+
+      function syncGlobalInputs() {
+        document.getElementById('activeCircuitTitle').textContent = state.title || 'Simulador BJT';
+        document.getElementById('globalRs').value = state.rs;
+        document.getElementById('globalRL').value = state.rl;
+        document.getElementById('globalVin').value = state.vinMv;
+        document.getElementById('globalVT').value = state.vtMv;
+        document.getElementById('globalVa').value = state.va;
+
+        const allIdeal = state.stages.every(s => s.idealCaps);
+        const btnCaps = document.getElementById('btnGlobalIdealCaps');
+        btnCaps.textContent = allIdeal ? 'Caps: Ideales (corto AC)' : 'Caps: Degeneración RE1';
+
+        const allEarlyOff = state.stages.every(s => s.ignoreEarly);
+        const btnEarly = document.getElementById('btnGlobalEarly');
+        btnEarly.textContent = allEarlyOff ? 'Early: Va = ∞' : `Early: Va = ${state.va} V`;
+
+        document.querySelectorAll('.stage-count-btn').forEach(btn => {
+          const active = Number(btn.dataset.stages) === state.stages.length;
+          btn.className = `stage-count-btn px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            active ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
+          }`;
+        });
+      }
+
+      function bindStageEvents() {
+        document.querySelectorAll('#stagesContainer [data-idx]').forEach(el => {
+          const eventName = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+          el.addEventListener(eventName, () => {
+            const idx = Number(el.dataset.idx);
+            const field = el.dataset.field;
+            const st = state.stages[idx];
+            if (!st) return;
+
+            if (el.type === 'checkbox') {
+              st[field] = el.checked;
+              document.getElementById('stagesContainer').innerHTML = '';
+              syncGlobalInputs();
+              update();
+              return;
+            } else if (el.type === 'number') {
+              st[field] = Number(el.value);
+            } else {
+              st[field] = el.value;
+            }
+            activePreset = '';
+            update();
+          });
+        });
+      }
+
+      function update() {
+        const sim = simulateCircuit();
+        renderHeroAndSummary(sim);
+        renderLoadLine(sim);
+        renderScope(sim);
+        renderSchematic(sim);
+        renderStages(sim);
+        document.getElementById('reportPreview').textContent = buildReportText(sim);
+      }
+
+      function applyPreset(key) {
+        const p = PRESETS[key];
+        if (!p) return;
+        state = {
+          title: p.title,
+          rs: p.rs,
+          rl: p.rl,
+          vinMv: p.vinMv,
+          vtMv: p.vtMv,
+          va: p.va,
+          stages: JSON.parse(JSON.stringify(p.stages))
+        };
+        activePreset = key;
+        document.getElementById('stagesContainer').innerHTML = '';
+        document.getElementById('circuitModal').classList.add('hidden');
+        syncGlobalInputs();
+        update();
+      }
+
+      function initEvents() {
+        document.getElementById('btnChangeCircuit').addEventListener('click', () => {
+          document.getElementById('circuitModal').classList.remove('hidden');
+        });
+        document.getElementById('btnCloseModal').addEventListener('click', () => {
+          document.getElementById('circuitModal').classList.add('hidden');
+        });
+        document.querySelectorAll('.modal-preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => applyPreset(btn.dataset.selectPreset));
+        });
+        document.querySelectorAll('.custom-stage-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const count = Number(btn.dataset.customStages);
+            const stages = Array.from({ length: count }, (_, i) => makeDefaultStage({ name: `Etapa ${i + 1} (CE)` }));
+            state = {
+              title: `Personalizado (${count} etapa${count > 1 ? 's' : ''})`,
+              rs: 600, rl: 10000, vinMv: 5, vtMv: 26, va: 100,
+              stages
+            };
+            document.getElementById('stagesContainer').innerHTML = '';
+            document.getElementById('circuitModal').classList.add('hidden');
+            syncGlobalInputs();
+            update();
+          });
+        });
+
+        document.getElementById('btnGlobalIdealCaps').addEventListener('click', () => {
+          const next = !state.stages.every(s => s.idealCaps);
+          state.stages.forEach(s => { s.idealCaps = next; });
+          document.getElementById('stagesContainer').innerHTML = '';
+          syncGlobalInputs();
+          update();
+        });
+
+        document.getElementById('btnGlobalEarly').addEventListener('click', () => {
+          const nextOff = !state.stages.every(s => s.ignoreEarly);
+          state.stages.forEach(s => {
+            s.ignoreEarly = nextOff;
+            if (!nextOff && (!s.va || s.va <= 0)) s.va = Number(state.va) || 100;
+          });
+          document.getElementById('stagesContainer').innerHTML = '';
+          syncGlobalInputs();
+          update();
+        });
+
+        ['globalRs', 'globalRL', 'globalVin', 'globalVT', 'globalVa'].forEach(id => {
+          document.getElementById(id).addEventListener('input', (e) => {
+            const val = Number(e.target.value);
+            if (id === 'globalRs') state.rs = val;
+            if (id === 'globalRL') state.rl = val;
+            if (id === 'globalVin') state.vinMv = val;
+            if (id === 'globalVT') state.vtMv = val;
+            if (id === 'globalVa') state.va = val;
+            update();
+          });
+        });
+
+        document.getElementById('btnApplyGlobalVa').addEventListener('click', () => {
+          const va = Math.max(0, Number(state.va) || 100);
+          state.stages.forEach(st => {
+            st.va = va;
+            st.ignoreEarly = va === 0;
+          });
+          document.getElementById('stagesContainer').innerHTML = '';
+          syncGlobalInputs();
+          update();
+          showToast(`Va = ${va} V aplicado`, 'success');
+        });
+
+        document.querySelectorAll('.stage-count-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = Number(btn.dataset.stages);
+            while (state.stages.length < target) {
+              state.stages.push(makeDefaultStage({ name: `Etapa ${state.stages.length + 1} (CE)`, va: Number(state.va) || 100 }));
+            }
+            while (state.stages.length > target) state.stages.pop();
+            state.title = `Personalizado (${target} etapa${target > 1 ? 's' : ''})`;
+            document.getElementById('stagesContainer').innerHTML = '';
+            syncGlobalInputs();
+            update();
+          });
+        });
+
+        document.getElementById('btnExportJson').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'simulador-bjt.json';
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('JSON exportado', 'success');
+        });
+
+        document.getElementById('inputImportJson').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result));
+              if (!Array.isArray(parsed.stages) || parsed.stages.length < 1 || parsed.stages.length > 3) throw new Error();
+              state = parsed;
+              document.getElementById('stagesContainer').innerHTML = '';
+              syncGlobalInputs();
+              update();
+              showToast('JSON importado', 'success');
+            } catch {
+              showToast('JSON inválido', 'warn');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('btnExportTxt').addEventListener('click', () => {
+          const sim = simulateCircuit();
+          const blob = new Blob([buildReportText(sim)], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'informe-bjt.txt';
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('TXT descargado', 'success');
+        });
+
+        document.getElementById('btnCopyReport').addEventListener('click', () => {
+          const text = document.getElementById('reportPreview').textContent || '';
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('Copiado', 'success');
+          } catch {
+            showToast('Error al copiar', 'warn');
+          }
+          document.body.removeChild(ta);
+        });
+      }
+
+      initEvents();
+      syncGlobalInputs();
+      update();
+    })();
+  </script>
+</body>
+</html>
